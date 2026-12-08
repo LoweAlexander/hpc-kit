@@ -2,6 +2,7 @@
 # One-time setup (re-run any time), on a login node:  bash ~/hpc-kit/setup.sh
 # Checks the SLURM commands and Python dependencies, offers to create a small Python environment for the kit's
 # tools if numpy is missing, and writes the settings to ~/.hpc-kit/config. Nothing is installed without asking.
+# Run it on its own (not pasted together with other commands): it reads its answers from the terminal.
 KIT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 source "$KIT/lib/hpc.sh"
 CONF=$HPC_KIT_STATE/config
@@ -49,12 +50,7 @@ fi
 
 mkdir -p "$HPC_KIT_STATE"
 { echo "# hpc-kit settings, written by setup.sh $(date '+%F %T'); edit or re-run setup.sh"
-  echo "HPC_CONDA_MODULE=$mod"
-  echo "HPC_DEFAULT_PARTITION=$part"
-  echo "HPC_PACK_MAX_MB=$maxmb"
-  echo "HPC_MAX_JOBS=$maxjobs"
-  echo "HPC_PROBE_MEM=$probemem"
-  echo "HPC_NO_USER_SITE=$nouser"
-  echo "HPC_KIT_PYTHON=$py"; } > "$CONF"
+  printf '%s=%q\n' HPC_CONDA_MODULE "$mod" HPC_DEFAULT_PARTITION "$part" HPC_PACK_MAX_MB "$maxmb" HPC_MAX_JOBS "$maxjobs" \
+      HPC_PROBE_MEM "$probemem" HPC_NO_USER_SITE "$nouser" HPC_KIT_PYTHON "$py"; } > "$CONF"
 echo "== wrote $CONF"
 [ "$ok" = 1 ] && echo "== all checks passed" || echo "== some checks failed (see FAIL above)"
