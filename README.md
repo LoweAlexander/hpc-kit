@@ -33,6 +33,7 @@ or edit that file, to change them:
 | `HPC_MAX_JOBS` | `20` | most jobs (queued + running, array tasks counted) from one project folder |
 | `HPC_PROBE_MEM` | `1G` | memory requested by each node-check probe (the probe uses about 0.5 GB) |
 | `HPC_KIT_PYTHON` | (the module's) | Python with numpy used by the node check |
+| `HPC_NO_USER_SITE` | `0` | `1`: jobs ignore packages installed with `pip install --user` (`~/.local`), so each environment uses only its own packages |
 
 Settings, node-check results and exclude lists are kept in `~/.hpc-kit` (set `HPC_KIT_STATE` to move it).
 
@@ -74,6 +75,7 @@ mpiexec -n $SLURM_NTASKS python src/sweep.py "$@"
 - sets `PYTHONUNBUFFERED=1`, `NEURON_MODULE_OPTIONS=-nogui` and unsets `DISPLAY` (no graphics on compute nodes)
 - prints a header (job, nodes, partition, resources, time limit, start) and, at exit, a footer (elapsed, exit code)
 - appends one line per job to `logs/jobtimes.csv` and exports `HPC_JOB_END` (when the time limit is reached, epoch seconds)
+- warns if `python` after activation is not the environment's own (e.g. the environment has no Python installed)
 
 Keep `--output` in `logs/`: SLURM does not create missing folders for its own log, and `submit.sh` creates `logs/`.
 

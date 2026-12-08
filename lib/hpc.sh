@@ -12,6 +12,7 @@ HPC_DEFAULT_PARTITION=${HPC_DEFAULT_PARTITION:-batch}
 HPC_PACK_MAX_MB=${HPC_PACK_MAX_MB:-500}                   # collect.sh splits packs larger than this
 HPC_MAX_JOBS=${HPC_MAX_JOBS:-20}                          # most jobs (queued + running) per project folder
 HPC_PROBE_MEM=${HPC_PROBE_MEM:-1G}                        # memory requested by each node-check probe
+HPC_NO_USER_SITE=${HPC_NO_USER_SITE:-0}                   # 1: jobs ignore packages installed with pip --user (~/.local)
 HPC_KIT_PYTHON=${HPC_KIT_PYTHON:-}                        # Python with numpy for the node check (blank: the conda module's)
 
 _hpc_secs() {   # SLURM time (MM:SS, HH:MM:SS, D-HH:MM:SS) -> seconds; empty if unlimited/unknown
@@ -41,7 +42,11 @@ hpc_start() {
     local m; for m in "${mods[@]}"; do module load "$m" || { echo "hpc_start: module load $m failed" >&2; exit 1; }; done
     if [ -n "$env" ]; then
         source activate "$env" 2>/dev/null || conda activate "$env" || { echo "hpc_start: cannot activate $env" >&2; exit 1; }
+        case $(command -v python) in "$CONDA_PREFIX"/*) ;;
+            *) echo "hpc_start: WARNING: python is $(command -v python), not from $env ($CONDA_PREFIX); is Python installed in $env?" >&2 ;;
+        esac
     fi
+    [ "$HPC_NO_USER_SITE" = 1 ] && export PYTHONNOUSERSITE=1
     HPC_JOB_START=$(date +%s); export HPC_JOB_START
     local lim; lim=$(squeue -h -j "${SLURM_JOB_ID:-0}" -o %l 2>/dev/null)
     lim=$(_hpc_secs "$lim"); [ -n "$lim" ] && export HPC_JOB_END=$(( HPC_JOB_START + lim ))

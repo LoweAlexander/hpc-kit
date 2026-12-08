@@ -22,6 +22,7 @@ part=$(ask "Default partition" "$HPC_DEFAULT_PARTITION")
 maxmb=$(ask "Largest packed file from collect.sh, in MB" "$HPC_PACK_MAX_MB")
 maxjobs=$(ask "Most jobs queued at once per project folder" "$HPC_MAX_JOBS")
 probemem=$(ask "Memory for each node-check probe" "$HPC_PROBE_MEM")
+nouser=$(ask "Jobs ignore packages installed with pip --user in ~/.local (1 = yes, 0 = no)" "$HPC_NO_USER_SITE")
 sinfo -h -p "$part" -o %P > /dev/null 2>&1 && [ -n "$(sinfo -h -p "$part" -o %P 2>/dev/null)" ] \
     && echo "ok   partition $part exists" || { echo "FAIL partition '$part' not found (see: sinfo -s)"; ok=0; }
 
@@ -53,6 +54,7 @@ mkdir -p "$HPC_KIT_STATE"
   echo "HPC_PACK_MAX_MB=$maxmb"
   echo "HPC_MAX_JOBS=$maxjobs"
   echo "HPC_PROBE_MEM=$probemem"
+  echo "HPC_NO_USER_SITE=$nouser"
   echo "HPC_KIT_PYTHON=$py"; } > "$CONF"
 echo "== wrote $CONF"
 [ "$ok" = 1 ] && echo "== all checks passed" || echo "== some checks failed (see FAIL above)"
