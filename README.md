@@ -30,6 +30,7 @@ or edit that file, to change them:
 | `HPC_CONDA_MODULE` | `conda/python3` | module that provides conda, loaded when a job names an environment |
 | `HPC_DEFAULT_PARTITION` | `batch` | partition assumed when a job does not name one |
 | `HPC_PACK_MAX_MB` | `500` | `collect.sh` splits larger packs into parts |
+| `HPC_MAX_JOBS` | `20` | most jobs (queued + running, array tasks counted) from one project folder |
 | `HPC_KIT_PYTHON` | (the module's) | Python with numpy used by the node check |
 
 Settings, node-check results and exclude lists are kept in `~/.hpc-kit` (set `HPC_KIT_STATE` to move it).
@@ -85,7 +86,9 @@ bash ~/hpc-kit/submit.sh --array=0-9 -p a100 hpc/train.slurm
 ```
 
 `submit.sh` prints the job id. It submits as if from the base environment (so the job's own `hpc_start` sets up its
-environment), refuses scripts with Windows line endings, and excludes nodes listed by the node check for that partition.
+environment), refuses scripts with Windows line endings, excludes nodes listed by the node check for that partition,
+and refuses a submission that would put more than `HPC_MAX_JOBS` jobs from this project folder in the queue, so one
+project cannot take all of your queue slots.
 
 Inside a script, `hpc_submit` does the same, e.g. for dependent jobs:
 
@@ -93,6 +96,21 @@ Inside a script, `hpc_submit` does the same, e.g. for dependent jobs:
 A=$(hpc_submit --array=0-53 hpc/run.slurm)
 hpc_submit --dependency=afterany:$A hpc/merge.slurm
 ```
+
+## Long work lists (lanes)
+
+For many items (conditions, seeds, files) without filling the queue, `lanes.sh` keeps a few jobs queued at a time:
+each item is one job, and when it ends (success, failure or time limit) its exit step queues the next item of its lane.
+
+```bash
+bash ~/hpc-kit/lanes.sh --then hpc/merge.slurm hpc/run_one.slurm items.txt
+bash ~/hpc-kit/lanes.sh --status logs/lanes_<stamp>
+```
+
+`items.txt` has one item per line; the line's words are passed to the job script as arguments. The job script must
+call `hpc_start` (that is what queues the next item). The number of lanes defaults to the free share of `HPC_MAX_JOBS`
+(`--max N` to lower it). `--then` submits one more job after every item has run. `--item-opt "--nodelist={}"` adds an
+sbatch option per item, with `{}` replaced by the first word of the line.
 
 ## Self-chaining jobs
 
@@ -141,15 +159,18 @@ Packs over `--max-mb` (default `HPC_PACK_MAX_MB`) are split into parts; rejoin w
 ## Node check
 
 Nodes can differ in speed. The check runs a short single-core probe (memory, compute, interpreter) on each available
-node of a partition, then writes the slow nodes (over 2x the median) to `~/.hpc-kit/exclude_<partition>.txt`, which
-`hpc_submit` applies.
+node of a partition, a few jobs at a time (lanes), then writes the slow nodes (over 2x the median) to
+`~/.hpc-kit/exclude_<partition>.txt`, which `hpc_submit` applies.
 
 ```bash
-bash ~/hpc-kit/nodecheck/run.sh                # partition batch
-bash ~/hpc-kit/nodecheck/run.sh amd --factor 2
+bash ~/hpc-kit/nodecheck/run.sh                     # default partition
+bash ~/hpc-kit/nodecheck/run.sh amd --factor 2 --max 10
+bash ~/hpc-kit/nodecheck/run.sh --status <run_dir>  # progress
 ```
 
-The summary is in the run folder under `~/.hpc-kit/runs/`; all results are appended to `~/.hpc-kit/history.csv`.
+The summary is in the run folder under `~/.hpc-kit/runs/` (`logs/nodecheck_sum_*.out`); all results are appended to
+`~/.hpc-kit/history.csv`. If a probe stays queued (e.g. its node is reserved), its lane waits: cancel it and run
+`bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir>`.
 Nodes are shared, so the probe records the node's load; a node flagged at high load may be busy rather than slow.
 Delete the exclude file to stop excluding nodes.
 

@@ -1,41 +1,42 @@
 #!/bin/bash
-# Node speed check: one small single-core probe job on every available node of a partition, then a summary job that
-# writes the exclude list used by hpc_submit. Run on a login node:
-#     bash ~/hpc-kit/nodecheck/run.sh [partition=batch] [--factor 2]
-#     bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir> [--factor 2]    (re-summarise, e.g. if some probes never started)
+# Node speed check: a small single-core probe on every available node of a partition, a few jobs at a time
+# (HPC_MAX_JOBS), then a summary that writes the exclude list used by hpc_submit. Run on a login node:
+#     bash ~/hpc-kit/nodecheck/run.sh [partition=batch] [--factor 2] [--max N]
+#     bash ~/hpc-kit/nodecheck/run.sh --status <run_dir>       (progress)
+#     bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir>    (summarise now, e.g. if some probes never started)
 # Results: ~/.hpc-kit/runs/<partition>_<stamp>/, exclude list: ~/.hpc-kit/exclude_<partition>.txt, history: ~/.hpc-kit/history.csv
 KIT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 source "$KIT/lib/hpc.sh"
-PART=$HPC_DEFAULT_PARTITION FACTOR=2 SUM=""
+PART=$HPC_DEFAULT_PARTITION FACTOR=2 MAX=() SUM="" ST=""
 while [ $# -gt 0 ]; do
-    case $1 in --factor) FACTOR=$2; shift ;; --summarise) SUM=$2; shift ;; -h|--help) sed -n 2,7p "$0"; exit 0 ;; *) PART=$1 ;; esac; shift
+    case $1 in
+        --factor) FACTOR=$2; shift ;; --max) MAX=(--max "$2"); shift ;; --summarise) SUM=$2; shift ;; --status) ST=$2; shift ;;
+        -h|--help) sed -n 2,8p "$0"; exit 0 ;; *) PART=$1 ;;
+    esac; shift
 done
-if [ -n "$SUM" ]; then
-    python3 "$KIT/nodecheck/summarise.py" "$SUM" --factor "$FACTOR" --state "$HPC_KIT_STATE"; exit
-fi
-mapfile -t NODES < <(sinfo -h -N -p "$PART" -t idle,mix,alloc -o %N | sort -u)
-[ ${#NODES[@]} -gt 0 ] || { echo "no available nodes in partition '$PART'" >&2; exit 1; }
+[ -n "$ST" ] && exec bash "$KIT/lanes.sh" --status "$(ls -d "$ST"/logs/lanes_* | tail -1)"
+[ -n "$SUM" ] && exec python3 "$KIT/nodecheck/summarise.py" "$SUM" --factor "$FACTOR" --state "$HPC_KIT_STATE"
+echo "listing available nodes in '$PART'..."
+sinfo -h -N -p "$PART" -t idle,mix,alloc -o %N | sort -u > /tmp/nodecheck_$$.txt
+N=$(grep -c . /tmp/nodecheck_$$.txt)
+[ "$N" -gt 0 ] || { echo "no available nodes in partition '$PART'" >&2; exit 1; }
 RUN=$HPC_KIT_STATE/runs/${PART}_$(date +%Y%m%d_%H%M%S)
-mkdir -p "$RUN/logs" && cd "$RUN" || exit 1
-printf '%s\n' "${NODES[@]}" > nodes.txt
+mkdir -p "$RUN" && cd "$RUN" || exit 1
+mv /tmp/nodecheck_$$.txt nodes.txt
 echo "$PART" > partition.txt
-IDS=()
-for n in "${NODES[@]}"; do
-    id=$(hpc_submit -p "$PART" --nodelist="$n" --output="logs/%N_%j.out" "$KIT/nodecheck/probe.slurm" "$RUN" "$KIT") && IDS+=("$id")
-done
-cat > summary.slurm <<EOF
+cat > summary.slurm <<EOS
 #!/bin/bash
 #SBATCH --job-name=nodecheck_sum
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --mem=1G
 #SBATCH --time=00:05:00
-source "$KIT/lib/hpc.sh"
-module load "\$HPC_CONDA_MODULE"
-python3 "$KIT/nodecheck/summarise.py" "$RUN" --factor $FACTOR --state "$HPC_KIT_STATE"
-EOF
-DEP=$(IFS=:; echo "${IDS[*]}")
-S=$(hpc_submit -p "$PART" --dependency=afterany:"$DEP" --output="logs/summary_%j.out" summary.slurm)
-echo "submitted ${#IDS[@]} probes on '$PART' (of ${#NODES[@]} nodes) and summary job $S"
-echo "summary will be in $RUN/logs/summary_$S.out; exclude list: $HPC_KIT_STATE/exclude_${PART}.txt"
-echo "if some probes stay queued for long: scancel them, then: bash $0 --summarise $RUN"
+#SBATCH --output=logs/%x_%j.out
+source "\$HPC_KIT_DIR/lib/hpc.sh"
+hpc_start
+python3 "\$HPC_KIT_DIR/nodecheck/summarise.py" "$RUN" --factor $FACTOR --state "$HPC_KIT_STATE"
+EOS
+echo "$N nodes; run folder $RUN"
+bash "$KIT/lanes.sh" "${MAX[@]}" --then summary.slurm --item-opt "--nodelist={}" -p "$PART" --output=logs/%x_%N_%j.out \
+    "$KIT/nodecheck/probe.slurm" nodes.txt || exit 1
+echo "progress: bash $0 --status $RUN    summary when done: $RUN/logs/nodecheck_sum_*.out and $HPC_KIT_STATE/exclude_${PART}.txt"

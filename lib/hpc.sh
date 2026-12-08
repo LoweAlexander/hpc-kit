@@ -10,6 +10,7 @@ HPC_KIT_STATE=${HPC_KIT_STATE:-$HOME/.hpc-kit}            # config, node-check r
 HPC_CONDA_MODULE=${HPC_CONDA_MODULE:-conda/python3}        # module providing conda, loaded when an environment is named
 HPC_DEFAULT_PARTITION=${HPC_DEFAULT_PARTITION:-batch}
 HPC_PACK_MAX_MB=${HPC_PACK_MAX_MB:-500}                   # collect.sh splits packs larger than this
+HPC_MAX_JOBS=${HPC_MAX_JOBS:-20}                          # most jobs (queued + running) per project folder
 HPC_KIT_PYTHON=${HPC_KIT_PYTHON:-}                        # Python with numpy for the node check (blank: the conda module's)
 
 _hpc_secs() {   # SLURM time (MM:SS, HH:MM:SS, D-HH:MM:SS) -> seconds; empty if unlimited/unknown
@@ -47,6 +48,7 @@ hpc_start() {
          "partition ${SLURM_JOB_PARTITION:-?}, tasks ${SLURM_NTASKS:-1} x cpus ${SLURM_CPUS_PER_TASK:-1}, limit ${lim:-?} s, start $(date '+%F %T')"
     [ -n "$env" ] && echo "== env $env: $(command -v python 2>/dev/null)"
     trap _hpc_footer EXIT
+    trap 'exit 143' TERM                       # time limit: still write the footer (and continue a lane)
 }
 
 _hpc_footer() {
@@ -57,6 +59,30 @@ _hpc_footer() {
     [ -f "$f" ] || echo "job_id,job_name,nodes,partition,start,elapsed_s,exit" >> "$f"
     printf '%s,%s,%s,%s,%s,%s,%s\n' "${SLURM_JOB_ID:-local}${SLURM_ARRAY_TASK_ID:+_$SLURM_ARRAY_TASK_ID}" "${SLURM_JOB_NAME:-}" \
         "${SLURM_JOB_NODELIST:-$(hostname)}" "${SLURM_JOB_PARTITION:-}" "$(date -d @"${HPC_JOB_START:-$end}" '+%F %T')" "$el" "$rc" >> "$f"
+    [ -n "${HPC_LANE_DIR:-}" ] && hpc_lane_submit "$HPC_LANE_DIR" $(( HPC_ITEM + $(cat "$HPC_LANE_DIR/lanes") ))
+}
+
+# hpc_lane_submit lane_dir item   Submit one item of a lanes.sh work list (used by lanes.sh and at the end of each item's
+#   job). Past the end of the list the lane is done; when every lane is done the --then job (if any) is submitted once.
+hpc_lane_submit() {
+    local d=$1 i=$2 n; n=$(wc -l < "$d/items")
+    if [ "$i" -ge "$n" ]; then
+        touch "$d/done_$(( i % $(cat "$d/lanes") ))"
+        if [ "$(find "$d" -maxdepth 1 -name 'done_*' | wc -l)" -ge "$(cat "$d/lanes")" ] && mkdir "$d/then.lock" 2>/dev/null; then
+            echo "== all $n items submitted and lanes finished"
+            local nxt; nxt=$(cat "$d/then")
+            [ -n "$nxt" ] && echo "== then: job $(HPC_NO_CAP=1 HPC_LANE_DIR='' hpc_submit "$nxt")" | tee -a "$d/submitted"
+        fi
+        return 0
+    fi
+    local line opts=() args=() id
+    line=$(sed -n "$(( i + 1 ))p" "$d/items")
+    mapfile -t opts < "$d/opts"
+    [ -s "$d/itemopt" ] && opts+=("$(sed "s/{}/${line%% *}/g" "$d/itemopt")")
+    read -r -a args <<< "$line"
+    id=$(export HPC_LANE_DIR="$d" HPC_ITEM="$i" HPC_NO_CAP=1; hpc_submit "${opts[@]}" "$(cat "$d/script")" "${args[@]}") || return 1
+    echo "$i $id $line" >> "$d/submitted"
+    echo "queued item $(( i + 1 ))/$n ($line): job $id"
 }
 
 # hpc_require_py module...   Stop the job at once if a Python module does not import (prints which python was used).
@@ -66,12 +92,27 @@ hpc_require_py() {
     done
 }
 
+_hpc_ntasks() {   # number of tasks in an --array spec (1 if none), e.g. 0-53, 1,3,5, 0-99:10, 0-9%2
+    local spec=${1%%%*} n=0 r a b st
+    [ -z "$spec" ] && { echo 1; return; }
+    IFS=, read -r -a rs <<< "$spec"
+    for r in "${rs[@]}"; do
+        st=1; [[ $r == *:* ]] && { st=${r#*:}; r=${r%%:*}; }
+        if [[ $r == *-* ]]; then a=${r%-*}; b=${r#*-}; n=$(( n + (b - a) / st + 1 )); else n=$(( n + 1 )); fi
+    done
+    echo "$n"
+}
+
+# hpc_jobs   Jobs (queued + running, array tasks counted) submitted from this folder.
+hpc_jobs() { squeue -h -r -u "$USER" -o %Z 2>/dev/null | grep -cxF "$PWD"; }
+
 # hpc_submit [sbatch options] script [script args]   Prints the job id.
 #   Submits as if from the base environment (an active conda env would otherwise follow the job in), refuses a script
 #   with Windows line endings, creates data/ and logs/, and adds the node-check exclude list for the job's partition
-#   unless the options already name nodes (--exclude/-x/--nodelist/-w).
+#   unless the options already name nodes (--exclude/-x/--nodelist/-w). Refuses if this folder would have more than
+#   HPC_MAX_JOBS jobs in the queue (use lanes.sh for long work lists).
 hpc_submit() {
-    local a script="" part="" named=""
+    local a script="" part="" named="" arr=""
     for a in "$@"; do [ -z "$script" ] && [ -f "$a" ] && script=$a; done
     [ -n "$script" ] || { echo "hpc_submit: no script file in: $*" >&2; return 1; }
     if grep -q $'\r' "$script"; then
@@ -80,12 +121,21 @@ hpc_submit() {
     local prev=""
     for a in "$@"; do
         [ "$a" = "$script" ] && break
-        case $a in --partition=*) part=${a#*=} ;; --exclude*|-x*|--nodelist*|-w*) named=1 ;; esac
+        case $a in --partition=*) part=${a#*=} ;; --array=*) arr=${a#*=} ;; --exclude*|-x*|--nodelist*|-w*) named=1 ;; esac
         [ "$prev" = "-p" ] && part=$a
+        [ "$prev" = "--array" ] || [ "$prev" = "-a" ] && arr=$a
         prev=$a
     done
     [ -z "$part" ] && part=$(sed -nE 's/^#SBATCH[[:space:]]+(-p[[:space:]]*|--partition[=[:space:]]+)([^[:space:]]+).*/\2/p' "$script" | head -1)
     part=${part:-$HPC_DEFAULT_PARTITION}
+    [ -z "$arr" ] && arr=$(sed -nE 's/^#SBATCH[[:space:]]+(-a[[:space:]]*|--array[=[:space:]]+)([^[:space:]]+).*/\2/p' "$script" | head -1)
+    if [ -z "${HPC_NO_CAP:-}" ]; then
+        local have want; have=$(hpc_jobs); want=$(_hpc_ntasks "$arr")
+        if [ $(( have + want )) -gt "$HPC_MAX_JOBS" ]; then
+            echo "hpc_submit: $have job(s) from $PWD in the queue + $want would exceed HPC_MAX_JOBS=$HPC_MAX_JOBS; wait, or use lanes.sh" >&2
+            return 1
+        fi
+    fi
     local ex=() f="$HPC_KIT_STATE/exclude_${part}.txt"
     if [ -z "$named" ] && [ -f "$f" ]; then
         local nodes; nodes=$(grep -v '^#' "$f" | tr -s '\n' ',' | sed 's/^,//; s/,$//')
