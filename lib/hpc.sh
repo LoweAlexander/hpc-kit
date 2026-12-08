@@ -59,17 +59,27 @@ _hpc_footer() {
     [ -f "$f" ] || echo "job_id,job_name,nodes,partition,start,elapsed_s,exit" >> "$f"
     printf '%s,%s,%s,%s,%s,%s,%s\n' "${SLURM_JOB_ID:-local}${SLURM_ARRAY_TASK_ID:+_$SLURM_ARRAY_TASK_ID}" "${SLURM_JOB_NAME:-}" \
         "${SLURM_JOB_NODELIST:-$(hostname)}" "${SLURM_JOB_PARTITION:-}" "$(date -d @"${HPC_JOB_START:-$end}" '+%F %T')" "$el" "$rc" >> "$f"
-    [ -n "${HPC_LANE_DIR:-}" ] && hpc_lane_submit "$HPC_LANE_DIR" $(( HPC_ITEM + $(cat "$HPC_LANE_DIR/lanes") ))
+    [ -n "${HPC_LANE_DIR:-}" ] && hpc_lane_next "$HPC_LANE_DIR"
 }
 
-# hpc_lane_submit lane_dir item   Submit one item of a lanes.sh work list (used by lanes.sh and at the end of each item's
-#   job). Past the end of the list the lane is done; when every lane is done the --then job (if any) is submitted once.
-hpc_lane_submit() {
-    local d=$1 i=$2 n; n=$(wc -l < "$d/items")
+_hpc_claim() {   # next unclaimed item index of a lanes.sh list (a lock folder keeps two jobs from taking the same item)
+    local d=$1 i t=0
+    until mkdir "$d/claim.lock" 2>/dev/null; do
+        sleep 1; t=$(( t + 1 )); [ $t -ge 120 ] && { rmdir "$d/claim.lock" 2>/dev/null; t=0; }   # stale lock
+    done
+    i=$(cat "$d/next"); echo $(( i + 1 )) > "$d/next"; rmdir "$d/claim.lock"
+    echo "$i"
+}
+
+# hpc_lane_next lane_dir   Queue the next unclaimed item of a lanes.sh work list (used by lanes.sh, and by hpc_start's exit
+#   step in each item's job), so every lane stays busy until the list is empty. A lane with nothing left ends; when the
+#   last lane ends the --then job (if any) is submitted once.
+hpc_lane_next() {
+    local d=$1 i n; n=$(wc -l < "$d/items"); i=$(_hpc_claim "$d")
     if [ "$i" -ge "$n" ]; then
-        touch "$d/done_$(( i % $(cat "$d/lanes") ))"
-        if [ "$(find "$d" -maxdepth 1 -name 'done_*' | wc -l)" -ge "$(cat "$d/lanes")" ] && mkdir "$d/then.lock" 2>/dev/null; then
-            echo "== all $n items submitted and lanes finished"
+        mktemp "$d/ended_XXXXXX" > /dev/null
+        if [ "$(find "$d" -maxdepth 1 -name 'ended_*' | wc -l)" -ge "$(cat "$d/lanes")" ] && mkdir "$d/then.lock" 2>/dev/null; then
+            echo "== all $n items run"
             local nxt; nxt=$(cat "$d/then")
             [ -n "$nxt" ] && echo "== then: job $(HPC_NO_CAP=1 HPC_LANE_DIR='' hpc_submit "$nxt")" | tee -a "$d/submitted"
         fi

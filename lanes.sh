@@ -3,12 +3,13 @@
 #     bash ~/hpc-kit/lanes.sh [--max N] [--then hpc/merge.slurm] [--item-opt "--nodelist={}"] [sbatch options] hpc/task.slurm items.txt
 #     bash ~/hpc-kit/lanes.sh --status logs/lanes_<stamp>
 # items.txt: one item per line; the line's words are the job script's arguments. N lanes (default: the free share of
-# HPC_MAX_JOBS) each run one item at a time: when an item's job ends, hpc_start's exit step queues that lane's next
-# item. --then: a job submitted once every item has run. --item-opt: an sbatch option per item, {} = first word of the line.
+# HPC_MAX_JOBS) each run one item at a time: when any item's job ends, hpc_start's exit step queues the next unclaimed
+# item, so all lanes stay busy until the list is empty. --then: a job submitted once every item has run.
+# --item-opt: an sbatch option per item, {} = first word of the line.
 source "$(dirname "$(readlink -f "$0")")/lib/hpc.sh"
 if [ "${1:-}" = --status ]; then
     d=$2; n=$(wc -l < "$d/items"); s=$(grep -vc '^== then' "$d/submitted" 2>/dev/null)
-    echo "$d: ${s:-0}/$n items queued or run, $(find "$d" -maxdepth 1 -name 'done_*' | wc -l)/$(cat "$d/lanes") lanes finished"
+    echo "$d: ${s:-0}/$n items queued or run, $(find "$d" -maxdepth 1 -name 'ended_*' | wc -l)/$(cat "$d/lanes") lanes finished"
     [ -d "$d/then.lock" ] && grep '^== then' "$d/submitted"
     exit 0
 fi
@@ -26,6 +27,6 @@ D=$PWD/logs/lanes_$(date +%Y%m%d_%H%M%S)
 mkdir -p "$D"
 grep . "$ITEMS" > "$D/items"
 printf '%s\n' "${OPTS[@]}" | grep . > "$D/opts"
-echo "$SCRIPT" > "$D/script"; echo "$THEN" > "$D/then"; echo "$ITEMOPT" > "$D/itemopt"; echo "$MAX" > "$D/lanes"
+echo 0 > "$D/next"; echo "$SCRIPT" > "$D/script"; echo "$THEN" > "$D/then"; echo "$ITEMOPT" > "$D/itemopt"; echo "$MAX" > "$D/lanes"
 echo "$N items in $MAX lanes (at most $MAX jobs queued at once); progress: bash $0 --status $D"
-for (( i = 0; i < MAX; i++ )); do hpc_lane_submit "$D" "$i" || exit 1; done
+for (( i = 0; i < MAX; i++ )); do hpc_lane_next "$D" || exit 1; done

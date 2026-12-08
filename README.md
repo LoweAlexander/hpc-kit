@@ -100,7 +100,8 @@ hpc_submit --dependency=afterany:$A hpc/merge.slurm
 ## Long work lists (lanes)
 
 For many items (conditions, seeds, files) without filling the queue, `lanes.sh` keeps a few jobs queued at a time:
-each item is one job, and when it ends (success, failure or time limit) its exit step queues the next item of its lane.
+each item is one job, and when any job ends (success, failure or time limit) its exit step queues the next unclaimed
+item, so every lane stays busy until the list is empty.
 
 ```bash
 bash ~/hpc-kit/lanes.sh --then hpc/merge.slurm hpc/run_one.slurm items.txt
