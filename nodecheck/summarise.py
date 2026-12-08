@@ -1,0 +1,41 @@
+"""Summarise a node-check run: flag nodes slower than --factor x the median on any probe test, write the exclude list
+for the partition and append to the history. usage: python3 summarise.py <run_dir> [--factor 2] [--state ~/.hpc-kit]"""
+import argparse
+import csv
+import glob
+import os
+import statistics
+import time
+
+ap = argparse.ArgumentParser()
+ap.add_argument("run")
+ap.add_argument("--factor", type=float, default=2.0)
+ap.add_argument("--state", default=os.path.expanduser("~/.hpc-kit"))
+a = ap.parse_args()
+part = open(os.path.join(a.run, "partition.txt")).read().strip()
+rows = [r for f in sorted(glob.glob(os.path.join(a.run, "*.csv"))) for r in csv.DictReader(open(f))]
+if not rows:
+    raise SystemExit(f"no probe results in {a.run}")
+tests = ("mem_s", "cpu_s", "py_s")
+med = {t: statistics.median(float(r[t]) for r in rows) for t in tests}
+for r in rows:
+    r["ratio"] = max(float(r[t]) / med[t] for t in tests)
+    r["flagged"] = r["ratio"] > a.factor
+slow = sorted((r for r in rows if r["flagged"]), key=lambda r: -r["ratio"])
+listed = [n.strip() for n in open(os.path.join(a.run, "nodes.txt")) if n.strip()]
+missing = sorted(set(listed) - {r["node"] for r in rows})
+today = time.strftime("%Y-%m-%d %H:%M")
+os.makedirs(a.state, exist_ok=True)
+with open(os.path.join(a.state, f"exclude_{part}.txt"), "w") as f:
+    f.write(f"# node check {today}, partition {part}, {len(rows)} nodes probed, slower than {a.factor:g}x median; run {a.run}\n")
+    f.writelines(r["node"] + "\n" for r in slow)
+hist = os.path.join(a.state, "history.csv")
+new = not os.path.exists(hist)
+with open(hist, "a") as f:
+    if new:
+        f.write("date,partition,node,mem_s,cpu_s,py_s,load1,ratio,flagged\n")
+    f.writelines(f"{today},{part},{r['node']},{r['mem_s']},{r['cpu_s']},{r['py_s']},{r['load1']},{r['ratio']:.2f},{int(r['flagged'])}\n" for r in rows)
+print(f"{len(rows)} nodes probed on '{part}'; median mem {med['mem_s']:.3f} s, cpu {med['cpu_s']:.3f} s, python {med['py_s']:.3f} s")
+print(f"excluded ({len(slow)}, over {a.factor:g}x median): " + (", ".join(f"{r['node']} {r['ratio']:.1f}x (load {r['load1']})" for r in slow) or "none"))
+if missing:
+    print(f"no result ({len(missing)}): {', '.join(missing)}")

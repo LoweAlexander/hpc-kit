@@ -1,0 +1,152 @@
+# hpc-kit
+
+Small helpers for running projects on a SLURM cluster: short job scripts, consistent logs and outputs, safe
+self-chaining jobs, packaging results, and a node speed check. Works with any language; a few Python helpers are
+included for Python projects.
+
+## Install
+
+Clone once into your home directory on the cluster:
+
+```bash
+git clone <repo-url> ~/hpc-kit
+```
+
+Defaults can be changed with environment variables (e.g. in `~/.bashrc`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HPC_CONDA_MODULE` | `conda/python3` | module that provides conda, loaded when a job names an environment |
+| `HPC_DEFAULT_PARTITION` | `batch` | partition assumed when a job does not name one |
+| `HPC_KIT_STATE` | `~/.hpc-kit` | node-check results and exclude lists |
+
+## Project layout
+
+```
+project/
+  src/        code
+  hpc/        job scripts (.slurm), one per kind of job
+  data/       all outputs, in one folder, with timestamped names: <what>_<tag>_<YYYYmmdd_HHMMSS>.<ext>
+  logs/       SLURM logs and logs/jobtimes.csv
+  packaged/   packed outputs from collect.sh
+```
+
+Uploading new code over an existing project folder leaves `data/`, `logs/` and `packaged/` untouched.
+
+Login nodes are shared: use them to edit, submit, check status and pack files. Run every simulation or analysis as a
+job, however short.
+
+## Job scripts
+
+```bash
+#!/bin/bash
+#SBATCH --job-name=sweep
+#SBATCH --nodes=1
+#SBATCH --ntasks=24
+#SBATCH --time=00:30:00
+#SBATCH --mem-per-cpu=1000M
+#SBATCH --output=logs/%x_%j.out
+source ~/hpc-kit/lib/hpc.sh
+hpc_start -e my_env -m openmpi        # environment and extra modules (both optional)
+hpc_require_py numpy                  # optional: stop at once if an import fails
+mpiexec -n $SLURM_NTASKS python src/sweep.py "$@"
+```
+
+`hpc_start [-e conda_env] [-m module]...`
+- changes to the submit directory and creates `data/` and `logs/`
+- loads `HPC_CONDA_MODULE` (when an environment is named), extra modules, then activates the environment
+- sets `PYTHONUNBUFFERED=1`, `NEURON_MODULE_OPTIONS=-nogui` and unsets `DISPLAY` (no graphics on compute nodes)
+- prints a header (job, nodes, partition, resources, time limit, start) and, at exit, a footer (elapsed, exit code)
+- appends one line per job to `logs/jobtimes.csv` and exports `HPC_JOB_END` (when the time limit is reached, epoch seconds)
+
+Keep `--output` in `logs/`: SLURM does not create missing folders for its own log, and `submit.sh` creates `logs/`.
+
+## Submitting
+
+From the project folder on a login node, in any conda environment:
+
+```bash
+bash ~/hpc-kit/submit.sh hpc/sweep.slurm [args]
+bash ~/hpc-kit/submit.sh --array=0-9 -p a100 hpc/train.slurm
+```
+
+`submit.sh` prints the job id. It submits as if from the base environment (so the job's own `hpc_start` sets up its
+environment), refuses scripts with Windows line endings, and excludes nodes listed by the node check for that partition.
+
+Inside a script, `hpc_submit` does the same, e.g. for dependent jobs:
+
+```bash
+A=$(hpc_submit --array=0-53 hpc/run.slurm)
+hpc_submit --dependency=afterany:$A hpc/merge.slurm
+```
+
+## Self-chaining jobs
+
+For work longer than one job: each job queues its successor first (so the chain survives a time-out or a failed
+node), does a chunk of work, and its exit code decides what happens next.
+
+```bash
+source ~/hpc-kit/lib/hpc.sh
+hpc_start -e my_env
+NEXT=$(hpc_submit --dependency=afterany:$SLURM_JOB_ID hpc/chain.slurm "$@")
+python src/work.py "$@"
+hpc_finish $? "$NEXT"
+```
+
+Exit codes of the work step: `0` more to do (successor runs), `3` finished (successor cancelled), anything else an error
+(successor cancelled, job fails). The work step should stop in time and save its state:
+
+```python
+import os, sys
+sys.path.insert(0, os.path.expanduser("~/hpc-kit/lib"))
+import hpckit
+
+budget = hpckit.Budget()              # uses the job's time limit
+while not finished and not budget.should_stop():
+    do_one_chunk(); save_state()
+    budget.lap()
+sys.exit(hpckit.DONE if finished else hpckit.MORE)
+```
+
+Other Python helpers: `hpckit.out(name, ext, tag)` gives `data/<name>_<tag>_<stamp>.<ext>`; `hpckit.progress(iterable)`
+is a progress bar that writes one line a minute, readable in a log file. Other languages can read `HPC_JOB_END`.
+
+## Packaging results
+
+```bash
+bash ~/hpc-kit/collect.sh                      # files in data/ written since the last collect
+bash ~/hpc-kit/collect.sh --since "2026-12-01" --match "rates_*" --logs
+```
+
+Writes `packaged/<project>_<stamp>.tar.gz` (any file type) with a `MANIFEST.txt` listing each file, its size and time.
+Packs over `--max-mb` (default 30) are split into parts; rejoin with `cat <pack>.part* > <pack>`. Options: `--since`,
+`--last N`, `--all`, `--match GLOB`, `--logs`, `--name`, `--max-mb`.
+
+`collect.sh` also lists jobs that took over twice as long as other jobs with the same name, with their nodes.
+
+## Node check
+
+Nodes can differ in speed. The check runs a short single-core probe (memory, compute, interpreter) on each available
+node of a partition, then writes the slow nodes (over 2x the median) to `~/.hpc-kit/exclude_<partition>.txt`, which
+`hpc_submit` applies.
+
+```bash
+bash ~/hpc-kit/nodecheck/run.sh                # partition batch
+bash ~/hpc-kit/nodecheck/run.sh amd --factor 2
+```
+
+The summary is in the run folder under `~/.hpc-kit/runs/`; all results are appended to `~/.hpc-kit/history.csv`.
+Nodes are shared, so the probe records the node's load; a node flagged at high load may be busy rather than slow.
+Delete the exclude file to stop excluding nodes.
+
+## Line endings
+
+Files edited on Windows can get Windows line endings, which `sbatch` rejects. In a git repo, add to `.gitattributes`:
+
+```
+*.sh text eol=lf
+*.slurm text eol=lf
+*.py text eol=lf
+```
+
+To fix a file on the cluster: `sed -i 's/\r$//' <file>`.
