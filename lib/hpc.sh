@@ -11,6 +11,7 @@ HPC_CONDA_MODULE=${HPC_CONDA_MODULE:-conda/python3}        # module providing co
 HPC_DEFAULT_PARTITION=${HPC_DEFAULT_PARTITION:-batch}
 HPC_PACK_MAX_MB=${HPC_PACK_MAX_MB:-500}                   # collect.sh splits packs larger than this
 HPC_MAX_JOBS=${HPC_MAX_JOBS:-20}                          # most jobs (queued + running) per project folder
+HPC_PROBE_MEM=${HPC_PROBE_MEM:-1G}                        # memory requested by each node-check probe
 HPC_KIT_PYTHON=${HPC_KIT_PYTHON:-}                        # Python with numpy for the node check (blank: the conda module's)
 
 _hpc_secs() {   # SLURM time (MM:SS, HH:MM:SS, D-HH:MM:SS) -> seconds; empty if unlimited/unknown
@@ -62,16 +63,30 @@ _hpc_footer() {
     [ -n "${HPC_LANE_DIR:-}" ] && hpc_lane_next "$HPC_LANE_DIR"
 }
 
-_hpc_claim() {   # next unclaimed item index of a lanes.sh list (a lock folder keeps two jobs from taking the same item)
-    local d=$1 i t=0
-    until mkdir "$d/claim.lock" 2>/dev/null; do
-        sleep 1; t=$(( t + 1 )); [ $t -ge 120 ] && { rmdir "$d/claim.lock" 2>/dev/null; t=0; }   # stale lock
-    done
-    i=$(cat "$d/next"); echo $(( i + 1 )) > "$d/next"; rmdir "$d/claim.lock"
+_hpc_lock() {   # hold a lock folder (a stale one is broken after 2 minutes)
+    local t=0
+    until mkdir "$1" 2>/dev/null; do sleep 1; t=$(( t + 1 )); [ $t -ge 120 ] && { rmdir "$1" 2>/dev/null; t=0; }; done
+}
+
+_hpc_claim() {   # claim an unclaimed item of a lanes.sh list: the first, or the one chosen by the list's pick command
+    local d=$1 i n; n=$(wc -l < "$d/items")
+    _hpc_lock "$d/claim.lock"
+    i=$(awk -v cf="$d/claimed" 'BEGIN { while ((getline l < cf) > 0) c[l] } !((NR - 1) in c) { print NR - 1, $0 }' "$d/items" |
+        if [ -s "$d/pick" ]; then bash -c "$(cat "$d/pick")"; else head -1 | cut -d' ' -f1; fi)
+    i=${i:-$n}
+    [ "$i" -lt "$n" ] && echo "$i" >> "$d/claimed"
+    rmdir "$d/claim.lock"
     echo "$i"
 }
 
-# hpc_lane_next lane_dir   Queue the next unclaimed item of a lanes.sh work list (used by lanes.sh, and by hpc_start's exit
+# hpc_lane_release lane_dir item   Put a claimed item back on the list (its job was cancelled before it started).
+hpc_lane_release() {
+    _hpc_lock "$1/claim.lock"
+    grep -vx "$2" "$1/claimed" > "$1/claimed.tmp"; mv "$1/claimed.tmp" "$1/claimed"
+    rmdir "$1/claim.lock"
+}
+
+# hpc_lane_next lane_dir   Queue an unclaimed item of a lanes.sh work list (used by lanes.sh, and by hpc_start's exit
 #   step in each item's job), so every lane stays busy until the list is empty. A lane with nothing left ends; when the
 #   last lane ends the --then job (if any) is submitted once.
 hpc_lane_next() {

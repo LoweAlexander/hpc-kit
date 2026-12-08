@@ -18,9 +18,16 @@ def best(fn):
     return min(t)
 
 
-n = 32 * 1024 * 1024                                    # 3 arrays x 256 MB
+n = 16 * 1024 * 1024                                    # 3 arrays x 128 MB (peak about 0.5 GB)
+
+
+def triad():                                            # c = a + 2.5 b, without a temporary array
+    np.multiply(b, 2.5, out=c)
+    np.add(c, a, out=c)
+
+
 a, b, c = np.ones(n), np.ones(n), np.empty(n)
-mem_s = best(lambda: [np.add(a, 2.5 * b, out=c) for _ in range(5)])
+mem_s = best(lambda: [triad() for _ in range(10)])
 m = np.random.default_rng(0).random((800, 800))
 cpu_s = best(lambda: [m @ m for _ in range(10)])
 py_s = best(lambda: sum(i * i for i in range(5_000_000)))

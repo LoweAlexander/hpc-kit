@@ -31,6 +31,7 @@ or edit that file, to change them:
 | `HPC_DEFAULT_PARTITION` | `batch` | partition assumed when a job does not name one |
 | `HPC_PACK_MAX_MB` | `500` | `collect.sh` splits larger packs into parts |
 | `HPC_MAX_JOBS` | `20` | most jobs (queued + running, array tasks counted) from one project folder |
+| `HPC_PROBE_MEM` | `1G` | memory requested by each node-check probe (the probe uses about 0.5 GB) |
 | `HPC_KIT_PYTHON` | (the module's) | Python with numpy used by the node check |
 
 Settings, node-check results and exclude lists are kept in `~/.hpc-kit` (set `HPC_KIT_STATE` to move it).
@@ -111,7 +112,8 @@ bash ~/hpc-kit/lanes.sh --status logs/lanes_<stamp>
 `items.txt` has one item per line; the line's words are passed to the job script as arguments. The job script must
 call `hpc_start` (that is what queues the next item). The number of lanes defaults to the free share of `HPC_MAX_JOBS`
 (`--max N` to lower it). `--then` submits one more job after every item has run. `--item-opt "--nodelist={}"` adds an
-sbatch option per item, with `{}` replaced by the first word of the line.
+sbatch option per item, with `{}` replaced by the first word of the line. `--pick CMD` chooses which item goes next
+instead of list order (it reads `index line` for each unclaimed item and prints one index).
 
 ## Self-chaining jobs
 
@@ -163,6 +165,11 @@ Nodes can differ in speed. The check runs a short single-core probe (memory, com
 node of a partition, a few jobs at a time (lanes), then writes the slow nodes (over 2x the median) to
 `~/.hpc-kit/exclude_<partition>.txt`, which `hpc_submit` applies.
 
+Each probe is tied to its node, so it starts only when that node has a free core. Probes go first to nodes that can
+start a job now (idle, then partly used). A light background helper on the login node (one `sinfo` and one `squeue` a
+minute, `nodecheck/watch.sh`) swaps a probe waiting on a busy node for one whose node has become free; it stops when every
+probe has run (log: `logs/watch.log` in the run folder; `--no-watch` to run without it).
+
 ```bash
 bash ~/hpc-kit/nodecheck/run.sh                     # default partition
 bash ~/hpc-kit/nodecheck/run.sh amd --factor 2 --max 10
@@ -174,6 +181,16 @@ The summary is in the run folder under `~/.hpc-kit/runs/` (`logs/nodecheck_sum_*
 `bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir>`.
 Nodes are shared, so the probe records the node's load; a node flagged at high load may be busy rather than slow.
 Delete the exclude file to stop excluding nodes.
+
+## Checking free resources
+
+Standard SLURM commands, light enough for a login node:
+
+```bash
+sinfo -o "%15P %8a %20F %20C"                    # per partition: nodes and CPUs as allocated/idle/other/total
+sinfo -N -p batch -o "%10N %8t %15C %10m %10e"   # per node: state, CPUs, memory and free memory (MiB)
+squeue -h -t PD -o %P | sort | uniq -c           # jobs waiting, per partition
+```
 
 ## Line endings
 
