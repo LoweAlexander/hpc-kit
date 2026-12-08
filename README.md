@@ -166,9 +166,9 @@ node of a partition, a few jobs at a time (lanes), then writes the slow nodes (o
 `~/.hpc-kit/exclude_<partition>.txt`, which `hpc_submit` applies.
 
 Each probe is tied to its node, so it starts only when that node has a free core. Probes go first to nodes that can
-start a job now (idle, then partly used). A light background helper on the login node (one `sinfo` and one `squeue` a
-minute, `nodecheck/watch.sh`) swaps a probe waiting on a busy node for one whose node has become free; it stops when every
-probe has run (log: `logs/watch.log` in the run folder; `--no-watch` to run without it).
+start a job now (idle, then partly used). A small helper job (1 CPU, 200 MB, 2 minutes, `nodecheck/watch.slurm`) runs
+once a minute, each run queuing the next: it swaps a probe waiting on a busy node for one whose node has become free, and
+stops once every node has been given a probe (log: `logs/watch.log` in the run folder; `--no-watch` to run without it).
 
 ```bash
 bash ~/hpc-kit/nodecheck/run.sh                     # default partition
