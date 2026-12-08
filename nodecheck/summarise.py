@@ -30,11 +30,13 @@ with open(os.path.join(a.state, f"exclude_{part}.txt"), "w") as f:
     f.write(f"# node check {today}, partition {part}, {len(rows)} nodes probed, slower than {a.factor:g}x median; run {a.run}\n")
     f.writelines(r["node"] + "\n" for r in slow)
 hist = os.path.join(a.state, "history.csv")
-new = not os.path.exists(hist)
-with open(hist, "a") as f:
-    if new:
-        f.write("date,partition,node,mem_s,cpu_s,py_s,load1,ratio,flagged\n")
-    f.writelines(f"{today},{part},{r['node']},{r['mem_s']},{r['cpu_s']},{r['py_s']},{r['load1']},{r['ratio']:.2f},{int(r['flagged'])}\n" for r in rows)
+run = os.path.basename(os.path.normpath(a.run))
+keep_rows = [l for l in open(hist)][1:] if os.path.exists(hist) else []
+keep_rows = [l for l in keep_rows if l.split(",")[1] != run]          # re-summarising a run replaces its rows
+with open(hist, "w") as f:
+    f.write("date,run,partition,node,mem_s,cpu_s,py_s,load1,ratio,flagged\n")
+    f.writelines(keep_rows)
+    f.writelines(f"{today},{run},{part},{r['node']},{r['mem_s']},{r['cpu_s']},{r['py_s']},{r['load1']},{r['ratio']:.2f},{int(r['flagged'])}\n" for r in rows)
 print(f"{len(rows)} nodes probed on '{part}'; median mem {med['mem_s']:.3f} s, cpu {med['cpu_s']:.3f} s, python {med['py_s']:.3f} s")
 print(f"excluded ({len(slow)}, over {a.factor:g}x median): " + (", ".join(f"{r['node']} {r['ratio']:.1f}x (load {r['load1']})" for r in slow) or "none"))
 if missing:

@@ -173,13 +173,13 @@ stops once every node has been given a probe (log: `logs/watch.log` in the run f
 ```bash
 bash ~/hpc-kit/nodecheck/run.sh                     # default partition
 bash ~/hpc-kit/nodecheck/run.sh amd --factor 2 --max 10
-bash ~/hpc-kit/nodecheck/run.sh --status <run_dir>  # progress
+bash ~/hpc-kit/nodecheck/run.sh --status            # progress of the latest run (or give a run folder)
 ```
 
 The summary is in the run folder under `~/.hpc-kit/runs/` (`logs/nodecheck_sum_*.out`); all results are appended to
 `~/.hpc-kit/history.csv`. Probe logs are kept only for slow nodes and nodes without a result; the helper writes to one
 `logs/watch.log`. Old run folders can be deleted at any time. If a probe stays queued (e.g. its node is reserved), its lane waits: cancel it and run
-`bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir>`.
+`bash ~/hpc-kit/nodecheck/run.sh --summarise` (latest run, or give a run folder).
 Nodes are shared, so the probe records the node's load; a node flagged at high load may be busy rather than slow.
 Delete the exclude file to stop excluding nodes.
 

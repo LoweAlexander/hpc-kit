@@ -4,15 +4,18 @@
 # A small helper job (watch.slurm, one pass a minute) swaps probes waiting on busy nodes for ones that can start.
 # Run on a login node:
 #     bash ~/hpc-kit/nodecheck/run.sh [partition=batch] [--factor 2] [--max N] [--no-watch]
-#     bash ~/hpc-kit/nodecheck/run.sh --status <run_dir>       (progress)
-#     bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir>    (summarise now, e.g. if some probes never started)
+#     bash ~/hpc-kit/nodecheck/run.sh --status [run_dir]       (progress; default: the latest run)
+#     bash ~/hpc-kit/nodecheck/run.sh --summarise [run_dir]    (summarise now, e.g. if some probes never started)
 # Results: ~/.hpc-kit/runs/<partition>_<stamp>/, exclude list: ~/.hpc-kit/exclude_<partition>.txt, history: ~/.hpc-kit/history.csv
 KIT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 source "$KIT/lib/hpc.sh"
 PART=$HPC_DEFAULT_PARTITION FACTOR=2 MAX=() SUM="" ST="" WATCH=1
 while [ $# -gt 0 ]; do
     case $1 in
-        --factor) FACTOR=$2; shift ;; --max) MAX=(--max "$2"); shift ;; --summarise) SUM=$2; shift ;; --status) ST=$2; shift ;; --no-watch) WATCH="" ;;
+        --factor) FACTOR=$2; shift ;; --max) MAX=(--max "$2"); shift ;; --summarise|--status)
+            if [ -d "${2:-}" ]; then d=$2; shift; else d=$(ls -d "$HPC_KIT_STATE"/runs/*/ 2>/dev/null | sort | tail -1); d=${d%/}; fi
+            [ -n "$d" ] || { echo "no node-check runs in $HPC_KIT_STATE/runs" >&2; exit 1; }
+            echo "run: $d"; [ "$1" = --status ] && ST=$d || SUM=$d ;; --no-watch) WATCH="" ;;
         -h|--help) sed -n 2,8p "$0"; exit 0 ;; *) PART=$1 ;;
     esac; shift
 done
