@@ -18,7 +18,17 @@ while [ $# -gt 0 ]; do
         -h|--help) sed -n 2,8p "$0"; exit 0 ;; *) PART=$1 ;;
     esac; shift
 done
-[ -n "$ST" ] && exec bash "$KIT/lanes.sh" --status "$(ls -d "$ST"/logs/lanes_* | tail -1)"
+if [ -n "$ST" ]; then
+    bash "$KIT/lanes.sh" --status "$(ls -d "$ST"/logs/lanes_* | tail -1)"
+    run=$(squeue -h -u "$USER" -t R -n nodecheck | wc -l); pend=$(squeue -h -u "$USER" -t PD -n nodecheck | wc -l)
+    echo "probes running: $run, waiting: $pend"
+    if [ "$run" -eq 0 ] && [ "$pend" -gt 0 ]; then              # nothing running to do the swap pass: do it here (light)
+        before=$(wc -l < "$ST/logs/swap.log" 2>/dev/null || echo 0)
+        bash "$KIT/nodecheck/swap.sh" "$ST"
+        echo "no probe running, so checked for swaps here: $(( $(wc -l < "$ST/logs/swap.log" 2>/dev/null || echo 0) - before )) made (see $ST/logs/swap.log)"
+    fi
+    exit 0
+fi
 [ -n "$SUM" ] && exec python3 "$KIT/nodecheck/summarise.py" "$SUM" --factor "$FACTOR" --state "$HPC_KIT_STATE"
 echo "listing available nodes in '$PART'..."
 sinfo -h -N -p "$PART" -t idle,mix,alloc -o %N | sort -u > /tmp/nodecheck_$$.txt

@@ -167,7 +167,8 @@ node of a partition, a few jobs at a time (lanes), then writes the slow nodes (o
 
 Each probe is tied to its node, so it starts only when that node has a free core. Probes go first to nodes that can
 start a job now (idle, then partly used), and each probe, as it starts, swaps any probe waiting on a busy node for one
-whose node has become free (log: `logs/swap.log` in the run folder). Per-user node limits apply: with a limit of 2 nodes,
+whose node now has a free CPU and enough memory (log: `logs/swap.log` in the run folder). If no probe is running,
+`--status` does that swap check itself. Per-user node limits apply: with a limit of 2 nodes,
 2 probes run at a time.
 
 ```bash

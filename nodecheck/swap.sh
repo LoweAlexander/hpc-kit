@@ -6,7 +6,12 @@ KIT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 source "$KIT/lib/hpc.sh"
 cd "$1" || exit 1
 D=$(ls -d "$PWD"/logs/lanes_* | tail -1) PART=$(cat partition.txt)
-free() { sinfo -h -N -p "$PART" -o "%N %t" | awk -v n="$1" '$1 == n { print ($2 ~ /^(idle|mix)/) ? 1 : 0; exit }'; }
+L=$D/swap.lock                                                   # one swap pass at a time (several probes can start together)
+[ -d "$L" ] && [ -n "$(find "$L" -maxdepth 0 -mmin +5)" ] && rmdir "$L"
+mkdir "$L" 2>/dev/null || exit 0
+trap 'rmdir "$L"' EXIT
+NODES=$(bash "$KIT/nodecheck/nodes.sh" "$PART")
+free() { awk -v n="$1" '$1 == n { print $2; exit }' <<< "$NODES"; }
 pend=" $(squeue -h -u "$USER" -t PD -o %i | tr '\n' ' ') "
 while read -r i id node; do
     [[ $pend == *" $id "* ]] || continue                         # started or finished

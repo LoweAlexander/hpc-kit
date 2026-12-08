@@ -113,7 +113,9 @@ hpc_lane_next() {
 # hpc_require_py module...   Stop the job at once if a Python module does not import (prints which python was used).
 hpc_require_py() {
     local m; for m in "$@"; do
-        python -c "import $m" 2>/dev/null || { echo "hpc_require_py: '$m' not importable on $(hostname) with $(command -v python)" >&2; exit 1; }
+        local err; err=$(python -c "import $m" 2>&1) || {
+            echo "hpc_require_py: '$m' not importable on $(hostname) with $(command -v python):" >&2
+            echo "$err" | tail -3 >&2; exit 1; }
     done
 }
 
