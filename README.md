@@ -177,7 +177,8 @@ bash ~/hpc-kit/nodecheck/run.sh --status <run_dir>  # progress
 ```
 
 The summary is in the run folder under `~/.hpc-kit/runs/` (`logs/nodecheck_sum_*.out`); all results are appended to
-`~/.hpc-kit/history.csv`. If a probe stays queued (e.g. its node is reserved), its lane waits: cancel it and run
+`~/.hpc-kit/history.csv`. Probe logs are kept only for slow nodes and nodes without a result; the helper writes to one
+`logs/watch.log`. Old run folders can be deleted at any time. If a probe stays queued (e.g. its node is reserved), its lane waits: cancel it and run
 `bash ~/hpc-kit/nodecheck/run.sh --summarise <run_dir>`.
 Nodes are shared, so the probe records the node's load; a node flagged at high load may be busy rather than slow.
 Delete the exclude file to stop excluding nodes.

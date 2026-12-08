@@ -1,5 +1,5 @@
 """Summarise a node-check run: flag nodes slower than --factor x the median on any probe test, write the exclude list
-for the partition and append to the history. usage: python3 summarise.py <run_dir> [--factor 2] [--state ~/.hpc-kit]"""
+for the partition, append to the history, and remove the probe logs of nodes with normal results. usage: python3 summarise.py <run_dir> [--factor 2] [--state ~/.hpc-kit]"""
 import argparse
 import csv
 import glob
@@ -39,3 +39,8 @@ print(f"{len(rows)} nodes probed on '{part}'; median mem {med['mem_s']:.3f} s, c
 print(f"excluded ({len(slow)}, over {a.factor:g}x median): " + (", ".join(f"{r['node']} {r['ratio']:.1f}x (load {r['load1']})" for r in slow) or "none"))
 if missing:
     print(f"no result ({len(missing)}): {', '.join(missing)}")
+keep = {r["node"] for r in slow}                       # probe logs kept only for slow nodes and nodes without a result
+gone = [f for r in rows if r["node"] not in keep for f in glob.glob(os.path.join(a.run, "logs", f"nodecheck_{r['node']}_*.out"))]
+for f in gone:
+    os.remove(f)
+print(f"removed {len(gone)} probe logs of nodes with normal results")
