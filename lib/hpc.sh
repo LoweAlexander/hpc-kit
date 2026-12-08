@@ -129,7 +129,9 @@ _hpc_ntasks() {   # number of tasks in an --array spec (1 if none), e.g. 0-53, 1
 }
 
 # hpc_jobs   Jobs (queued + running, array tasks counted) submitted from this folder.
-hpc_jobs() { squeue -h -r -u "$USER" -o %Z 2>/dev/null | grep -cxF "$PWD"; }
+hpc_jobs() {   # SLURM may report the physical path (e.g. /home linked elsewhere): match either form
+    squeue -h -r -u "$USER" -o %Z 2>/dev/null | grep -cxF -e "$PWD" -e "$(pwd -P)"
+}
 
 # hpc_submit [sbatch options] script [script args]   Prints the job id.
 #   Submits as if from the base environment (an active conda env would otherwise follow the job in), refuses a script
