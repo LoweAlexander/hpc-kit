@@ -166,9 +166,9 @@ node of a partition, a few jobs at a time (lanes), then writes the slow nodes (o
 `~/.hpc-kit/exclude_<partition>.txt`, which `hpc_submit` applies.
 
 Each probe is tied to its node, so it starts only when that node has a free core. Probes go first to nodes that can
-start a job now (idle, then partly used). A small helper job (1 CPU, 200 MB, 2 minutes, `nodecheck/watch.slurm`) runs
-once a minute, each run queuing the next: it swaps a probe waiting on a busy node for one whose node has become free, and
-stops once every node has been given a probe (log: `logs/watch.log` in the run folder; `--no-watch` to run without it).
+start a job now (idle, then partly used), and each probe, as it starts, swaps any probe waiting on a busy node for one
+whose node has become free (log: `logs/swap.log` in the run folder). Per-user node limits apply: with a limit of 2 nodes,
+2 probes run at a time.
 
 ```bash
 bash ~/hpc-kit/nodecheck/run.sh                     # default partition
@@ -177,8 +177,8 @@ bash ~/hpc-kit/nodecheck/run.sh --status            # progress of the latest run
 ```
 
 The summary is in the run folder under `~/.hpc-kit/runs/` (`logs/nodecheck_sum_*.out`); all results are appended to
-`~/.hpc-kit/history.csv`. Probe logs are kept only for slow nodes and nodes without a result; the helper writes to one
-`logs/watch.log`. Old run folders can be deleted at any time. If a probe stays queued (e.g. its node is reserved), its lane waits: cancel it and run
+`~/.hpc-kit/history.csv`. Probe logs are kept only for slow nodes and nodes without a result. Old run folders can be
+deleted at any time. If a probe stays queued (e.g. its node is reserved), its lane waits: cancel it and run
 `bash ~/hpc-kit/nodecheck/run.sh --summarise` (latest run, or give a run folder).
 Nodes are shared, so the probe records the node's load; a node flagged at high load may be busy rather than slow.
 Delete the exclude file to stop excluding nodes.

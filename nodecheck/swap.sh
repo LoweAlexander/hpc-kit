@@ -1,7 +1,7 @@
 #!/bin/bash
-# One pass of the node-check helper (run by watch.slurm each minute): if a probe waits in the queue for a busy node while
-# an unprobed node can start a job now, cancel the waiting probe (only while still pending), put its node back on the
-# list and queue the free node instead.   usage: bash watch.sh <run_dir>
+# Swap pass, run at the start of each node-check probe: if a probe waits in the queue for a busy node while an unprobed
+# node can start a job now, cancel the waiting probe (only while still pending), put its node back on the list and queue
+# the free node instead. Logs swaps to logs/swap.log.   usage: bash swap.sh <run_dir>
 KIT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 source "$KIT/lib/hpc.sh"
 cd "$1" || exit 1
@@ -18,5 +18,5 @@ while read -r i id node; do
     scancel --state=PENDING "$id"; sleep 2
     squeue -h -j "$id" -o %i 2>/dev/null | grep -q . && continue            # it started meanwhile: leave it
     hpc_lane_release "$D" "$i"
-    echo "$(date '+%F %T') swapped waiting probe $node (job $id): $(hpc_lane_next "$D")"
+    echo "$(date '+%F %T') swapped waiting probe $node (job $id): $(hpc_lane_next "$D")" >> logs/swap.log
 done < <(grep -v '^==' "$D/submitted")
