@@ -2,10 +2,11 @@
 # Pack outputs from data/ into one file in packaged/ (run from the project folder; light work, fine on a login node):
 #     bash ~/hpc-kit/collect.sh [--since "YYYY-MM-DD[ HH:MM]" | --last N | --all] [--match GLOB] [--logs] [--name NAME] [--max-mb MB]
 # Default selection: files written since the previous collect (all files the first time).
-# Writes packaged/<name>_<stamp>.tar.gz with MANIFEST.txt inside; split into parts of --max-mb (default 30) if larger.
+# Writes packaged/<name>_<stamp>.tar.gz with MANIFEST.txt inside; split into parts of --max-mb (default from setup, 500) if larger.
 # Also reports jobs that ran much slower than others of the same name (logs/jobtimes.csv), with their nodes.
 KIT=$(dirname "$(readlink -f "$0")")
-SINCE="" LAST="" ALL="" MATCH="*" LOGS="" NAME=$(basename "$PWD") MAXMB=30
+source "$KIT/lib/hpc.sh"
+SINCE="" LAST="" ALL="" MATCH="*" LOGS="" NAME=$(basename "$PWD") MAXMB=$HPC_PACK_MAX_MB
 while [ $# -gt 0 ]; do
     case $1 in
         --since) SINCE=$2; shift ;; --last) LAST=$2; shift ;; --all) ALL=1 ;; --match) MATCH=$2; shift ;;

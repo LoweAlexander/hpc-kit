@@ -4,9 +4,13 @@
 # Functions: hpc_start, hpc_require_py, hpc_submit, hpc_finish. See README.md.
 
 export HPC_KIT_DIR; HPC_KIT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-HPC_KIT_STATE=${HPC_KIT_STATE:-$HOME/.hpc-kit}            # node-check results and exclude lists (outside the repo)
+HPC_KIT_STATE=${HPC_KIT_STATE:-$HOME/.hpc-kit}            # config, node-check results and exclude lists (outside the repo)
+# shellcheck source=/dev/null
+[ -f "$HPC_KIT_STATE/config" ] && source "$HPC_KIT_STATE/config"   # written by setup.sh
 HPC_CONDA_MODULE=${HPC_CONDA_MODULE:-conda/python3}        # module providing conda, loaded when an environment is named
 HPC_DEFAULT_PARTITION=${HPC_DEFAULT_PARTITION:-batch}
+HPC_PACK_MAX_MB=${HPC_PACK_MAX_MB:-500}                   # collect.sh splits packs larger than this
+HPC_KIT_PYTHON=${HPC_KIT_PYTHON:-}                        # Python with numpy for the node check (blank: the conda module's)
 
 _hpc_secs() {   # SLURM time (MM:SS, HH:MM:SS, D-HH:MM:SS) -> seconds; empty if unlimited/unknown
     local t=$1 d=0 h=0 m=0 s=0

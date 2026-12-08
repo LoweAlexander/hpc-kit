@@ -4,6 +4,9 @@ Small helpers for running projects on a SLURM cluster: short job scripts, consis
 self-chaining jobs, packaging results, and a node speed check. Works with any language; a few Python helpers are
 included for Python projects.
 
+The defaults are set up for the Iridis clusters (University of Southampton). On another cluster, run `setup.sh` and
+enter that cluster's values.
+
 ## Install
 
 Clone once into your home directory on the cluster:
@@ -12,13 +15,24 @@ Clone once into your home directory on the cluster:
 git clone <repo-url> ~/hpc-kit
 ```
 
-Defaults can be changed with environment variables (e.g. in `~/.bashrc`):
+Then run the setup once, on a login node:
 
-| Variable | Default | Meaning |
+```bash
+bash ~/hpc-kit/setup.sh
+```
+
+It checks the SLURM commands and Python dependencies, offers to create a small Python environment for the kit's tools
+if numpy is missing (nothing is installed without asking), and writes the settings to `~/.hpc-kit/config`. Re-run it,
+or edit that file, to change them:
+
+| Setting | Default | Meaning |
 |---|---|---|
 | `HPC_CONDA_MODULE` | `conda/python3` | module that provides conda, loaded when a job names an environment |
 | `HPC_DEFAULT_PARTITION` | `batch` | partition assumed when a job does not name one |
-| `HPC_KIT_STATE` | `~/.hpc-kit` | node-check results and exclude lists |
+| `HPC_PACK_MAX_MB` | `500` | `collect.sh` splits larger packs into parts |
+| `HPC_KIT_PYTHON` | (the module's) | Python with numpy used by the node check |
+
+Settings, node-check results and exclude lists are kept in `~/.hpc-kit` (set `HPC_KIT_STATE` to move it).
 
 ## Project layout
 
@@ -119,7 +133,7 @@ bash ~/hpc-kit/collect.sh --since "2026-12-01" --match "rates_*" --logs
 ```
 
 Writes `packaged/<project>_<stamp>.tar.gz` (any file type) with a `MANIFEST.txt` listing each file, its size and time.
-Packs over `--max-mb` (default 30) are split into parts; rejoin with `cat <pack>.part* > <pack>`. Options: `--since`,
+Packs over `--max-mb` (default `HPC_PACK_MAX_MB`) are split into parts; rejoin with `cat <pack>.part* > <pack>`. Options: `--since`,
 `--last N`, `--all`, `--match GLOB`, `--logs`, `--name`, `--max-mb`.
 
 `collect.sh` also lists jobs that took over twice as long as other jobs with the same name, with their nodes.
@@ -150,3 +164,7 @@ Files edited on Windows can get Windows line endings, which `sbatch` rejects. In
 ```
 
 To fix a file on the cluster: `sed -i 's/\r$//' <file>`.
+
+## Licence
+
+MIT; see `LICENSE`.
