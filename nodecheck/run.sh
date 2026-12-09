@@ -55,5 +55,5 @@ python3 "\$HPC_KIT_DIR/nodecheck/summarise.py" "$RUN" --factor $FACTOR --state "
 EOS
 echo "$N nodes; run folder $RUN"
 bash "$KIT/lanes.sh" "${MAX[@]}" --then summary.slurm --item-opt "--nodelist={}" --pick "bash $KIT/nodecheck/pick.sh $PART" \
-    -p "$PART" --mem="$HPC_PROBE_MEM" --output=logs/%x_%N_%j.out "$KIT/nodecheck/probe.slurm" nodes.txt || exit 1
+    -p "$PART" --mem="$HPC_PROBE_MEM" --output=logs/%x_%j.out "$KIT/nodecheck/probe.slurm" nodes.txt || exit 1
 echo "progress: bash $0 --status $RUN    summary when done: $RUN/logs/nodecheck_sum_*.out and $HPC_KIT_STATE/exclude_${PART}.txt"

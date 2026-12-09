@@ -42,7 +42,10 @@ print(f"excluded ({len(slow)}, over {a.factor:g}x median): " + (", ".join(f"{r['
 if missing:
     print(f"no result ({len(missing)}): {', '.join(missing)}")
 keep = {r["node"] for r in slow}                       # probe logs kept only for slow nodes and nodes without a result
-gone = [f for r in rows if r["node"] not in keep for f in glob.glob(os.path.join(a.run, "logs", f"nodecheck_{r['node']}_*.out"))]
+done = {r["node"] for r in rows} - keep
+ids = [l.split()[1] for d in glob.glob(os.path.join(a.run, "logs", "lanes_*")) for l in open(os.path.join(d, "submitted"))
+       if not l.startswith("==") and len(l.split()) >= 3 and l.split()[2] in done]
+gone = [f for i in ids for f in glob.glob(os.path.join(a.run, "logs", f"*_{i}.out"))]
 for f in gone:
     os.remove(f)
 print(f"removed {len(gone)} probe logs of nodes with normal results")
