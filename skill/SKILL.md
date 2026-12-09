@@ -49,8 +49,8 @@ hpc_require_py <modules the job imports>
 ```
 
 - Always set `--nodes` and `--output=logs/...`.
-- `hpc_start` handles the directory, modules, environment, no-display settings, unbuffered output and the log header,
-  footer and `logs/jobtimes.csv`. Do not repeat these in the script.
+- `hpc_start` handles the directory, modules, environment, `DISPLAY`, unbuffered output and the log header, footer and
+  `logs/jobtimes.csv`. Do not repeat these in the script; add only software-specific settings (e.g. a no-GUI option).
 - Python progress: `hpckit.progress(iterable)` (one line a minute), and print with `flush=True` for milestones.
 
 ## Sizing jobs

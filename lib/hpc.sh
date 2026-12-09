@@ -25,7 +25,7 @@ _hpc_secs() {   # SLURM time (MM:SS, HH:MM:SS, D-HH:MM:SS) -> seconds; empty if 
 }
 
 # hpc_start [-e conda_env] [-m module]...   Call first in a job script.
-#   cd to the submit directory, create data/ and logs/, load modules, activate the environment, run without a display,
+#   cd to the submit directory, create data/ and logs/, load modules, activate the environment, unset DISPLAY,
 #   unbuffered Python output, write a header (job, nodes, resources, start) and, on exit, a footer plus a line in
 #   logs/jobtimes.csv. Exports HPC_JOB_END (epoch seconds when the time limit is reached).
 hpc_start() {
@@ -36,7 +36,7 @@ hpc_start() {
     done
     cd "${SLURM_SUBMIT_DIR:-.}" || exit 1
     mkdir -p data logs
-    export PYTHONUNBUFFERED=1 NEURON_MODULE_OPTIONS=-nogui
+    export PYTHONUNBUFFERED=1
     unset DISPLAY
     [ -n "$env" ] && module load "$HPC_CONDA_MODULE"
     local m; for m in "${mods[@]}"; do module load "$m" || { echo "hpc_start: module load $m failed" >&2; exit 1; }; done

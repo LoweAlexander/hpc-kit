@@ -72,7 +72,8 @@ mpiexec -n $SLURM_NTASKS python src/sweep.py "$@"
 `hpc_start [-e conda_env] [-m module]...`
 - changes to the submit directory and creates `data/` and `logs/`
 - loads `HPC_CONDA_MODULE` (when an environment is named), extra modules, then activates the environment
-- sets `PYTHONUNBUFFERED=1`, `NEURON_MODULE_OPTIONS=-nogui` and unsets `DISPLAY` (no graphics on compute nodes)
+- sets `PYTHONUNBUFFERED=1` and unsets `DISPLAY` (no graphics on compute nodes; software with its own setting, e.g.
+  NEURON's `NEURON_MODULE_OPTIONS=-nogui`, is set in the job script)
 - prints a header (job, nodes, partition, resources, time limit, start) and, at exit, a footer (elapsed, exit code)
 - appends one line per job to `logs/jobtimes.csv` and exports `HPC_JOB_END` (when the time limit is reached, epoch seconds)
 - puts the environment's own `python` first if activation left another one first, and warns if the environment has none
