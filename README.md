@@ -166,7 +166,9 @@ Packs over `--max-mb` (default `HPC_PACK_MAX_MB`) are split into parts; rejoin w
 
 Nodes can differ in speed. The check runs a short single-core probe (memory, compute, interpreter) on each available
 node of a partition, a few jobs at a time (lanes), then writes the slow nodes (over 2x the median) to
-`~/.hpc-kit/exclude_<partition>.txt`, which `hpc_submit` applies.
+`~/.hpc-kit/exclude_<partition>.txt`, which `hpc_submit` applies. The check itself probes every available node,
+excluded ones included, so a node that has recovered is cleared; a node excluded before and not reached in a run stays
+excluded.
 
 Each probe is tied to its node, so it starts only when that node has a free core. Probes go first to nodes that can
 start a job now (idle, then partly used), and each probe, as it starts, swaps any probe waiting on a busy node for one

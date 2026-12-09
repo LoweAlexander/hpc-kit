@@ -1,5 +1,6 @@
 """Summarise a node-check run: flag nodes slower than --factor x the median on any probe test, write the exclude list
-for the partition, append to the history, and remove the probe logs of nodes with normal results. usage: python3 summarise.py <run_dir> [--factor 2] [--state ~/.hpc-kit]"""
+for the partition (nodes excluded before and not probed this time stay excluded), append to the history, and remove the
+probe logs of nodes with normal results. usage: python3 summarise.py <run_dir> [--factor 2] [--state ~/.hpc-kit]"""
 import argparse
 import csv
 import glob
@@ -26,9 +27,16 @@ listed = [n.strip() for n in open(os.path.join(a.run, "nodes.txt")) if n.strip()
 missing = sorted(set(listed) - {r["node"] for r in rows})
 today = time.strftime("%Y-%m-%d %H:%M")
 os.makedirs(a.state, exist_ok=True)
-with open(os.path.join(a.state, f"exclude_{part}.txt"), "w") as f:
+ex = os.path.join(a.state, f"exclude_{part}.txt")
+before = [l.strip() for l in open(ex) if l.strip() and not l.startswith("#")] if os.path.exists(ex) else []
+probed = {r["node"] for r in rows}
+carried = [n for n in before if n not in probed]        # excluded before and not probed this time: stays excluded
+with open(ex, "w") as f:
     f.write(f"# node check {today}, partition {part}, {len(rows)} nodes probed, slower than {a.factor:g}x median; run {a.run}\n")
     f.writelines(r["node"] + "\n" for r in slow)
+    if carried:
+        f.write(f"# kept from the previous list (not probed in this run): {', '.join(carried)}\n")
+        f.writelines(n + "\n" for n in carried)
 hist = os.path.join(a.state, "history.csv")
 run = os.path.basename(os.path.normpath(a.run))
 keep_rows = [l for l in open(hist)][1:] if os.path.exists(hist) else []
@@ -39,6 +47,8 @@ with open(hist, "w") as f:
     f.writelines(f"{today},{run},{part},{r['node']},{r['mem_s']},{r['cpu_s']},{r['py_s']},{r['load1']},{r['ratio']:.2f},{int(r['flagged'])}\n" for r in rows)
 print(f"{len(rows)} nodes probed on '{part}'; median mem {med['mem_s']:.3f} s, cpu {med['cpu_s']:.3f} s, python {med['py_s']:.3f} s")
 print(f"excluded ({len(slow)}, over {a.factor:g}x median): " + (", ".join(f"{r['node']} {r['ratio']:.1f}x (load {r['load1']})" for r in slow) or "none"))
+if carried:
+    print(f"still excluded from before (not probed this time): {', '.join(carried)}")
 if missing:
     print(f"no result ({len(missing)}): {', '.join(missing)}")
 keep = {r["node"] for r in slow}                       # probe logs kept only for slow nodes and nodes without a result
