@@ -5,6 +5,7 @@
 #     bash ~/hpc-kit/nodecheck/run.sh [partition=batch] [--factor 2] [--max N]
 #     bash ~/hpc-kit/nodecheck/run.sh --status [run_dir]       (progress; default: the latest run)
 #     bash ~/hpc-kit/nodecheck/run.sh --summarise [run_dir]    (summarise now, e.g. if some probes never started)
+#     bash ~/hpc-kit/nodecheck/run.sh --stop [run_dir]         (stop: cancel its probes, then summarise what ran)
 # Results: ~/.hpc-kit/runs/<partition>_<stamp>/, exclude list: ~/.hpc-kit/exclude_<partition>.txt, history: ~/.hpc-kit/history.csv
 KIT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 source "$KIT/lib/hpc.sh"
@@ -14,7 +15,8 @@ while [ $# -gt 0 ]; do
         --factor) FACTOR=$2; shift ;; --max) MAX=(--max "$2"); shift ;; --summarise|--status)
             if [ -d "${2:-}" ]; then d=$2; shift; else d=$(ls -d "$HPC_KIT_STATE"/runs/*/ 2>/dev/null | sort | tail -1); d=${d%/}; fi
             [ -n "$d" ] || { echo "no node-check runs in $HPC_KIT_STATE/runs" >&2; exit 1; }
-            echo "run: $d"; [ "$1" = --status ] && ST=$d || SUM=$d ;;
+            echo "run: $d"
+            case $1 in --status) ST=$d ;; --summarise) SUM=$d ;; --stop) bash "$KIT/lanes.sh" --stop "$(ls -d "$d"/logs/lanes_* | tail -1)"; SUM=$d ;; esac ;;
         -h|--help) sed -n 2,8p "$0"; exit 0 ;; *) PART=$1 ;;
     esac; shift
 done
@@ -29,7 +31,7 @@ if [ -n "$ST" ]; then
     fi
     exit 0
 fi
-[ -n "$SUM" ] && exec python3 "$KIT/nodecheck/summarise.py" "$SUM" --factor "$FACTOR" --state "$HPC_KIT_STATE"
+[ -n "$SUM" ] && { python3 "$KIT/nodecheck/summarise.py" "$SUM" --factor "$FACTOR" --state "$HPC_KIT_STATE" | tee "$SUM/summary.txt"; exit; }
 echo "listing available nodes in '$PART'..."
 sinfo -h -N -p "$PART" -t idle,mix,alloc -o %N | sort -u > /tmp/nodecheck_$$.txt
 N=$(grep -c . /tmp/nodecheck_$$.txt)

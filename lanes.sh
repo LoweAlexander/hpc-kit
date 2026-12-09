@@ -2,12 +2,20 @@
 # Run a long work list with only a few jobs in the queue at a time. From the project folder on a login node:
 #     bash ~/hpc-kit/lanes.sh [--max N] [--then hpc/merge.slurm] [--item-opt "--nodelist={}"] [--pick CMD] [sbatch options] hpc/task.slurm items.txt
 #     bash ~/hpc-kit/lanes.sh --status logs/lanes_<stamp>
+#     bash ~/hpc-kit/lanes.sh --stop logs/lanes_<stamp>       (queue nothing more and cancel the list's queued and running jobs)
 # items.txt: one item per line; the line's words are the job script's arguments. N lanes (default: the free share of
 # HPC_MAX_JOBS) each run one item at a time: when any item's job ends, hpc_start's exit step queues the next unclaimed
 # item, so all lanes stay busy until the list is empty. --then: a job submitted once every item has run.
 # --item-opt: an sbatch option per item, {} = first word of the line. --pick CMD: chooses the next item instead of list
 # order (reads "index line" for each unclaimed item on stdin, prints one index).
 source "$(dirname "$(readlink -f "$0")")/lib/hpc.sh"
+if [ "${1:-}" = --stop ]; then
+    d=$2; touch "$d/stop"
+    ids=$(grep -v '^==' "$d/submitted" | awk '{print $2}')
+    [ -n "$ids" ] && scancel $ids 2>/dev/null
+    echo "$d: stopped; cancelled any of its $(echo "$ids" | grep -c .) jobs still queued or running"
+    exit 0
+fi
 if [ "${1:-}" = --status ]; then
     d=$2; n=$(wc -l < "$d/items"); s=$(wc -l < "$d/claimed")
     echo "$d: $s/$n items queued or run, $(find "$d" -maxdepth 1 -name 'ended_*' | wc -l)/$(cat "$d/lanes") lanes finished"

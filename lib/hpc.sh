@@ -42,6 +42,9 @@ hpc_start() {
     local m; for m in "${mods[@]}"; do module load "$m" || { echo "hpc_start: module load $m failed" >&2; exit 1; }; done
     if [ -n "$env" ]; then
         source activate "$env" 2>/dev/null || conda activate "$env" || { echo "hpc_start: cannot activate $env" >&2; exit 1; }
+        if [[ $(command -v python) != "$CONDA_PREFIX"/* ]] && [ -x "$CONDA_PREFIX/bin/python" ]; then
+            export PATH="$CONDA_PREFIX/bin:$PATH"; hash -r           # activation left another python first
+        fi
         case $(command -v python) in "$CONDA_PREFIX"/*) ;;
             *) echo "hpc_start: WARNING: python is $(command -v python), not from $env ($CONDA_PREFIX); is Python installed in $env?" >&2 ;;
         esac
@@ -95,7 +98,9 @@ hpc_lane_release() {
 #   step in each item's job), so every lane stays busy until the list is empty. A lane with nothing left ends; when the
 #   last lane ends the --then job (if any) is submitted once.
 hpc_lane_next() {
-    local d=$1 i n; n=$(wc -l < "$d/items"); i=$(_hpc_claim "$d")
+    local d=$1 i n
+    [ -e "$d/stop" ] && return 0                                  # lanes.sh --stop: queue nothing more
+    n=$(wc -l < "$d/items"); i=$(_hpc_claim "$d")
     if [ "$i" -ge "$n" ]; then
         mktemp "$d/ended_XXXXXX" > /dev/null
         if [ "$(find "$d" -maxdepth 1 -name 'ended_*' | wc -l)" -ge "$(cat "$d/lanes")" ] && mkdir "$d/then.lock" 2>/dev/null; then

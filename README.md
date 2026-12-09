@@ -75,7 +75,7 @@ mpiexec -n $SLURM_NTASKS python src/sweep.py "$@"
 - sets `PYTHONUNBUFFERED=1`, `NEURON_MODULE_OPTIONS=-nogui` and unsets `DISPLAY` (no graphics on compute nodes)
 - prints a header (job, nodes, partition, resources, time limit, start) and, at exit, a footer (elapsed, exit code)
 - appends one line per job to `logs/jobtimes.csv` and exports `HPC_JOB_END` (when the time limit is reached, epoch seconds)
-- warns if `python` after activation is not the environment's own (e.g. the environment has no Python installed)
+- puts the environment's own `python` first if activation left another one first, and warns if the environment has none
 
 Keep `--output` in `logs/`: SLURM does not create missing folders for its own log, and `submit.sh` creates `logs/`.
 
@@ -109,6 +109,7 @@ item, so every lane stays busy until the list is empty.
 ```bash
 bash ~/hpc-kit/lanes.sh --then hpc/merge.slurm hpc/run_one.slurm items.txt
 bash ~/hpc-kit/lanes.sh --status logs/lanes_<stamp>
+bash ~/hpc-kit/lanes.sh --stop logs/lanes_<stamp>     # queue nothing more, cancel its jobs
 ```
 
 `items.txt` has one item per line; the line's words are passed to the job script as arguments. The job script must
@@ -177,6 +178,7 @@ whose node now has a free CPU and enough memory (log: `logs/swap.log` in the run
 bash ~/hpc-kit/nodecheck/run.sh                     # default partition
 bash ~/hpc-kit/nodecheck/run.sh amd --factor 2 --max 10
 bash ~/hpc-kit/nodecheck/run.sh --status            # progress of the latest run (or give a run folder)
+bash ~/hpc-kit/nodecheck/run.sh --stop              # stop the latest run and summarise the nodes probed so far
 ```
 
 The summary is in the run folder under `~/.hpc-kit/runs/` (`logs/nodecheck_sum_*.out`); all results are appended to
