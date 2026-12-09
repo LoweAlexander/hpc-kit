@@ -212,6 +212,11 @@ Files edited on Windows can get Windows line endings, which `sbatch` rejects. In
 
 To fix a file on the cluster: `sed -i 's/\r$//' <file>`.
 
+## Claude skill
+
+`skill/SKILL.md` describes how to use the kit for Claude (claude.ai or Claude Code). Add it as a skill to have Claude
+follow the project layout and job conventions above.
+
 ## Licence
 
 MIT; see `LICENSE`.
