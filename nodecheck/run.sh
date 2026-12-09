@@ -12,11 +12,12 @@ source "$KIT/lib/hpc.sh"
 PART=$HPC_DEFAULT_PARTITION FACTOR=2 MAX=() SUM="" ST=""
 while [ $# -gt 0 ]; do
     case $1 in
-        --factor) FACTOR=$2; shift ;; --max) MAX=(--max "$2"); shift ;; --summarise|--status)
+        --factor) FACTOR=$2; shift ;; --max) MAX=(--max "$2"); shift ;; --summarise|--status|--stop)
+            o=$1
             if [ -d "${2:-}" ]; then d=$2; shift; else d=$(ls -d "$HPC_KIT_STATE"/runs/*/ 2>/dev/null | sort | tail -1); d=${d%/}; fi
             [ -n "$d" ] || { echo "no node-check runs in $HPC_KIT_STATE/runs" >&2; exit 1; }
             echo "run: $d"
-            case $1 in --status) ST=$d ;; --summarise) SUM=$d ;; --stop) bash "$KIT/lanes.sh" --stop "$(ls -d "$d"/logs/lanes_* | tail -1)"; SUM=$d ;; esac ;;
+            case $o in --status) ST=$d ;; --summarise) SUM=$d ;; --stop) bash "$KIT/lanes.sh" --stop "$(ls -d "$d"/logs/lanes_* | tail -1)"; SUM=$d ;; esac ;;
         -h|--help) sed -n 2,8p "$0"; exit 0 ;; *) PART=$1 ;;
     esac; shift
 done
