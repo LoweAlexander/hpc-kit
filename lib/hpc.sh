@@ -9,7 +9,7 @@ HPC_KIT_STATE=${HPC_KIT_STATE:-$HOME/.hpc-kit}            # config, node-check r
 [ -f "$HPC_KIT_STATE/config" ] && source "$HPC_KIT_STATE/config"   # written by setup.sh
 HPC_CONDA_MODULE=${HPC_CONDA_MODULE:-conda/python3}        # module providing conda, loaded when an environment is named
 HPC_DEFAULT_PARTITION=${HPC_DEFAULT_PARTITION:-batch}
-HPC_PACK_MAX_MB=${HPC_PACK_MAX_MB:-500}                   # collect.sh splits packs larger than this
+HPC_PACK_MAX_MB=${HPC_PACK_MAX_MB:-350}                   # collect.sh writes parts no larger than this (MB)
 HPC_MAX_JOBS=${HPC_MAX_JOBS:-20}                          # most jobs (queued + running) per project folder
 HPC_PROBE_MEM=${HPC_PROBE_MEM:-1G}                        # memory requested by each node-check probe
 HPC_NO_USER_SITE=${HPC_NO_USER_SITE:-0}                   # 1: jobs ignore packages installed with pip --user (~/.local)

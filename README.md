@@ -29,7 +29,7 @@ or edit that file, to change them:
 |---|---|---|
 | `HPC_CONDA_MODULE` | `conda/python3` | module that provides conda, loaded when a job names an environment |
 | `HPC_DEFAULT_PARTITION` | `batch` | partition assumed when a job does not name one |
-| `HPC_PACK_MAX_MB` | `500` | `collect.sh` splits larger packs into parts |
+| `HPC_PACK_MAX_MB` | `350` | largest file `collect.sh` writes; bigger packs become several parts |
 | `HPC_MAX_JOBS` | `20` | most jobs (queued + running, array tasks counted) from one project folder |
 | `HPC_PROBE_MEM` | `1G` | memory requested by each node-check probe (the probe uses about 0.5 GB) |
 | `HPC_KIT_PYTHON` | (the module's) | Python with numpy used by the node check |
@@ -158,7 +158,10 @@ bash ~/hpc-kit/collect.sh --since "2026-12-01" --match "rates_*" --logs
 ```
 
 Writes `packaged/<project>_<stamp>.tar.gz` (any file type) with a `MANIFEST.txt` listing each file, its size and time.
-Packs over `--max-mb` (default `HPC_PACK_MAX_MB`) are split into parts; rejoin with `cat <pack>.part* > <pack>`. Options: `--since`,
+If the files add up to more than `--max-mb` (default `HPC_PACK_MAX_MB`), it writes several parts
+(`<project>_<stamp>_part1of3.tar.gz`, ...), each a complete archive that opens on its own; the manifest in each lists
+every file and its part. Only a single file larger than the limit is cut into pieces, rejoined with
+`cat <part>.piece* > <part>`. Options: `--since`,
 `--last N`, `--all`, `--match GLOB`, `--logs`, `--name`, `--max-mb`.
 
 `collect.sh` also lists jobs that took over twice as long as other jobs with the same name, with their nodes.
